@@ -1,0 +1,6 @@
+{
+  "name":"lume-studio","version":"1.0.0","private":true,"type":"module",
+  "engines":{"node":">=20"},
+  "dependencies":{"three":"0.186.1","playwright":"1.62.1"},
+  "scripts":{"model":"node tools/model.mjs","start":"node tools/server.mjs","render":"node tools/render.mjs","test":"node --test tests/*.test.mjs"}
+}

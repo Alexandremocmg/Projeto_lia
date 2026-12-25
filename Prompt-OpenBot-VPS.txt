@@ -1,0 +1,78 @@
+OpenBot, execute na minha VPS Linux o projeto Lia enviado em Lia-projeto.zip. Instale as dependências necessárias, renderize a cena 3D completa com Three.js e Chromium por software, codifique o vídeo com FFmpeg, valide o resultado e devolva o MP4 e um relatório de desempenho em português nesta conversa.
+
+Execute o trabalho até a entrega. Você tem autorização para instalar as dependências do projeto no ambiente adequado, realizar os testes e corrigir incompatibilidades pontuais. Preserve os outros serviços da VPS. Não reinicie o servidor, não altere firewall, não exponha portas, não publique arquivos e não modifique a instalação do OpenBot. Use um usuário sem privilégios para o projeto e eleve privilégios apenas para instalar pacotes de sistema quando necessário e autorizado. Se encontrar um bloqueio real, informe a causa e a menor ação necessária para prosseguir.
+
+1. Prepare uma execução isolada
+
+- Localize o ZIP anexado. Confira o conteúdo e extraia em uma pasta nova, exclusiva desta execução, dentro da sua área de trabalho. Preserve o ZIP original. Não sobrescreva projetos ou resultados anteriores.
+- Leia README.md, RESULTADOS.md, package.json, tools/vps.sh, tools/session.mjs e tools/render.mjs. Confirme a presença de assets/lia.glb, assets/fala.wav, src/, tools/ e tests/.
+- ATENÇÃO — O ZIP já traz resultados do Windows em out/metrics.json, out/playback.json e out/expressoes.jpg. Na cópia recém-extraída, renomeie out/ para referencia-windows/ e crie uma nova pasta out/ vazia. Nunca atribua essas medições à VPS.
+- O ZIP também contém uma cópia parcial do Three.js. Preserve node_modules/ com outro nome antes da instalação limpa. Mantenha o modelo, a fala de 15 segundos e a animação originais. Não execute os geradores de voz do Windows nem regenere o GLB.
+
+2. Inspecione a VPS e instale as dependências
+
+- Identifique distribuição, arquitetura, CPU, vCPUs disponíveis, limites efetivos de cgroup, RAM total e disponível, swap, espaço livre e carga inicial. A expectativa de 2 vCPU, 8 GB de RAM e 100 GB de disco precisa ser confirmada.
+- Verifique Node.js, npm, FFmpeg, ffprobe, Python 3, unzip, procps e GNU time. Instale o que faltar pelo método apropriado à distribuição. Use Node.js 20 ou superior, preferencialmente uma versão LTS compatível e isolada do OpenBot. Confirme os encoders libx264 e aac.
+- Na raiz do projeto, tente primeiro as versões de package.json, Three.js 0.186.1 e Playwright 1.62.1. Execute os comandos abaixo, mantendo o mesmo usuário e caminho de cache do navegador na instalação e na renderização.
+
+  npm install --no-audit --no-fund
+  npx playwright install --with-deps chromium
+  npm ls three playwright
+  npm test
+
+- Se as bibliotecas de sistema exigirem administração, separe a instalação delas da instalação do navegador pelo usuário do projeto. Se uma versão exata estiver indisponível, verifique as versões publicadas, use uma versão compatível quando possível e registre a mudança. Preserve o package-lock.json gerado. Não faça atualizações gerais do sistema.
+- Confirme que os três testes passaram. Valide o carregamento do GLB, a disponibilidade do WebGL 2 e o nome real do renderizador. O projeto usa SwiftShader. Não presuma bom desempenho nem a existência de GPU dedicada. Se necessário, use node tools/preview.mjs como pré-teste e registre seu tempo separadamente.
+
+3. Renderize uma única execução de referência em 720p
+
+- Use o script fornecido. Ele já inicia um servidor em loopback, controla o Chromium pelo Playwright, calcula cada instante como índice/24, envia os quadros PNG pelo pipe do FFmpeg, junta assets/fala.wav e faz verificações posteriores. Não é preciso executar npm start separadamente.
+- Execute em Bash, a partir da raiz. O exemplo usa GNU time para medir o script inteiro.
+
+  set -o pipefail
+  /usr/bin/time -v -o out/tempo-script.txt sh tools/vps.sh 2>&1 | tee out/execucao.log
+  status=${PIPESTATUS[0]}
+  printf 'Código de saída do script = %s\n' "$status"
+
+- Confira o código de saída antes de declarar sucesso. Se GNU time estiver indisponível e não puder ser instalado, execute o mesmo script com um cronômetro monotônico e registre a limitação.
+- Use FFmpeg com libx264 e AAC. Não use --webcodecs, --1080 nem --resume. O modo de retomada do projeto só funciona com WebCodecs. A saída esperada é out/lia.mp4, com 1280 × 720, 24 fps constantes, 360 quadros, 15 segundos, H.264, yuv420p, AAC e áudio em português.
+- Garanta que a tarefa sobreviva ao limite de tempo de uma chamada do agente. Acompanhe o processo e o log até a conclusão, sem iniciar renderizações duplicadas. Se houver suporte, informe o progresso em aproximadamente 25%, 50%, 75% e 100%. Os marcos do log usam índices de 0 a 359.
+- Monitore CPU, RAM, swap e disco durante o trabalho. Se possível, amostre a cada 1 ou 2 segundos a árvore de processos desta execução, incluindo Node.js, Chromium e FFmpeg. Evite somar processos de outras aplicações. Não comprometa o funcionamento dos demais serviços.
+
+4. Corrija problemas de execução
+
+- Se houver erro, identifique a etapa e a causa no log. Verifique dependências do Chromium, permissões de cache, inicialização do WebGL 2, bibliotecas ausentes, memória, limites de cgroup, codecs e carregamento dos arquivos locais. Se a inicialização em software exceder o limite de 20 segundos de tools/session.mjs, tente ampliá-lo para 120 segundos e registre a alteração.
+- Faça ajustes mínimos e reversíveis na cópia de trabalho. Preserve logs e saídas de tentativas anteriores em pastas separadas. Se a etapa que falhou foi apenas a validação posterior, valide o MP4 existente antes de considerar nova renderização.
+- Não reduza resolução, duração, FPS ou complexidade visual para declarar sucesso. Não substitua a animação por imagens paradas nem por um vídeo anterior. Se precisar alterar o código, inclua o diff ou os arquivos modificados na entrega técnica.
+
+5. Verifique o vídeo e a animação
+
+- Examine out/host.txt, out/metrics.json, out/streams.json e out/revisao.jpg. Confirme que metrics.json identifica Linux, FFmpeg, o renderizador observado e 360 entradas em frames. Confira as faixas do MP4 com ffprobe e a decodificação integral com FFmpeg. O script já faz parte dessas verificações.
+
+  ffprobe -v error -count_frames -show_entries stream=codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,nb_read_frames,duration,sample_rate,channels:format=duration,size -of json out/lia.mp4 > out/validacao.json
+  ffmpeg -v error -xerror -i out/lia.mp4 -map 0:v:0 -map 0:a:0 -f null -
+
+- Confirme 360 quadros decodificados, taxa 24/1, cadência uniforme pelos timestamps, vídeo de 15 segundos e áudio com diferença de duração de até 0,05 s. Verifique se a fala é audível e se há pausas naturais. Se possível, compare o envelope do áudio AAC decodificado com assets/fala.wav e informe o desvio medido e a precisão do método.
+- Inspecione a folha de revisão extraída do novo MP4 e amostras em movimento. Verifique piscadas, direção do olhar, movimentos de cabeça, respiração, abertura da boca durante a fala, enquadramentos e aproximação da câmera. Procure quadros pretos, congelamentos, cortes, interpenetrações e defeitos de iluminação.
+- Confira as oito expressões aproximadamente em 0,91 s, 2,42 s, 3,80 s, 5,00 s, 6,11 s, 7,42 s, 9,30 s e 12,46 s. Elas correspondem a pensativo, desconfiança, confusão, surpresa, medo, raiva, tristeza e alegria.
+- Separe validação técnica de avaliação visual. Se não puder assistir, ouvir ou analisar imagens, declare quais verificações ficaram pendentes. O sincronismo labial deste protótipo usa amplitude e ainda não possui visemas.
+
+6. Produza out/relatorio-vps.md em português
+
+Inclua data e hora com fuso, ambiente, limites reais, versões instaladas, renderizador, comandos executados, testes, problemas, correções e conclusão. Apresente uma tabela com os resultados medidos.
+
+- Tempo da instalação, tempo de inicialização, tempo de renderização com codificação e tempo total do script incluindo verificações. Use metrics.json.total como duração da execução do renderizador com codificação e informe separadamente o tempo do script completo. Não some intervalos sobrepostos.
+- Vazão efetiva em quadros por segundo = 360 dividido por metrics.json.total. Custo por segundo de vídeo = metrics.json.total dividido por 15. Informe também a média e o percentil 95 dos tempos frames[].sec, esclarecendo que incluem captura e espera pelo pipe.
+- CPU média e máxima observadas, memória máxima amostrada, uso de swap, espaço consumido e tamanho final em bytes e MiB. Explique o método, intervalo de amostragem e unidades. browserCpuSec cobre o navegador. A soma de RSS pode contar páginas compartilhadas mais de uma vez. O máximo RSS do GNU time não equivale necessariamente ao pico simultâneo da árvore de processos.
+- Resolução, codecs, formato de pixels, FPS, total de quadros, duração de cada faixa, resultado da decodificação e avaliação da animação. Informe qualquer métrica indisponível como “não medida”.
+- Estime o tempo para produzir 1, 5 e 10 minutos em 720p por extrapolação linear da amostra, com as hipóteses explícitas. Não trate 1080p como testado. Avalie se a VPS suporta a produção em série, aponte o principal gargalo observado e recomende até três melhorias prioritárias. Não execute renderizações extras de longa duração.
+
+7. Devolva os arquivos nesta conversa
+
+Anexe separadamente os dois arquivos principais, prontos para baixar.
+
+1. Lia-VPS-720p-24fps.mp4 — cópia do out/lia.mp4 produzido e validado na VPS.
+2. Relatorio-Lia-VPS.md — relatório completo de desempenho.
+
+Inclua também a imagem out/revisao.jpg e um ZIP técnico com as métricas, resultados do ffprobe, log sem dados sensíveis, tempos, versões, package-lock.json e eventuais correções. Não inclua credenciais, tokens ou dados de outros serviços. Se a plataforma limitar anexos, use o mecanismo privado de transferência disponível nesta conversa. Se não houver esse recurso, informe os caminhos absolutos, tamanhos e hashes SHA-256 dos arquivos preservados na VPS.
+
+Finalize com um resumo curto que informe se a execução foi aprovada, quanto tempo levou, quanta memória utilizou, qual foi a velocidade de produção e quais limitações permanecem. Se a renderização não for concluída, devolva o diagnóstico, os logs disponíveis e o ponto exato em que parou. Nunca apresente um arquivo parcial ou medições do Windows como resultado aprovado da VPS.
